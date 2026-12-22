@@ -31,14 +31,16 @@ const derlemeler = async () => {
   return j.data.map(b => ({ no: b.attributes.version, tarih: b.attributes.uploadedDate, durum: b.attributes.processingState, sifreleme: b.attributes.usesNonExemptEncryption, test: j.included?.find(i => i.id === b.relationships?.buildBetaDetail?.data?.id)?.attributes }));
 };
 
+// VALID olduktan sonra test grubuna açılması bir iki dakika daha sürer (READY_FOR_BETA_TESTING -> IN_BETA_TESTING); telefonda ancak o zaman görünür
+const testte = b => b.test?.internalBuildState === 'IN_BETA_TESTING';
 const son = Date.now() + Number(BEKLE_DK) * 60000;
 for (;;) {
   const y = await yuklemeler(), d = await derlemeler();
-  const bitti = !DERLEME || d.some(b => b.no === DERLEME && b.durum !== 'PROCESSING') || y.some(u => u.no === DERLEME && u.durum === 'FAILED');
+  const bitti = !DERLEME || d.some(b => b.no === DERLEME && b.durum !== 'PROCESSING' && (b.durum !== 'VALID' || testte(b))) || y.some(u => u.no === DERLEME && u.durum === 'FAILED');
   if (bitti || Date.now() > son) {
     console.log('--- Yüklemeler (Apple\'a giden paketler)'); y.forEach(u => { console.log(`${u.surum} (${u.no})  ${u.durum}  ${u.tarih}`); for (const k of ['hata', 'uyari', 'bilgi']) u[k].forEach(e => console.log(`   ${k}: ${e.code || ''} ${e.description || JSON.stringify(e)}`)); });
     console.log('--- Derlemeler (TestFlight\'ta görünenler)'); d.forEach(b => console.log(`(${b.no})  ${b.durum}  ${b.tarih}  iç test: ${b.test?.internalBuildState}  dış test: ${b.test?.externalBuildState}`));
-    if (DERLEME && !d.some(b => b.no === DERLEME && b.durum === 'VALID')) { console.log(`Build ${DERLEME} hazır değil`); process.exit(1); }
+    if (DERLEME && !d.some(b => b.no === DERLEME && b.durum === 'VALID' && testte(b))) { console.log(`Build ${DERLEME} hazır değil`); process.exit(1); }
     break;
   }
   await new Promise(r => setTimeout(r, 30000));
