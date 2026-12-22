@@ -18,7 +18,7 @@ on:
 
 jobs:
   testflight:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
     permissions:
       contents: read
@@ -40,7 +40,7 @@ jobs:
 
       - name: Xcode sürümü
         run: |
-          sudo xcode-select -s /Applications/Xcode_16.4.app || true
+          sudo xcode-select -s /Applications/Xcode_26.6.app || true  # Apple, 28 Nisan 2026dan beri Xcode 26+ istiyor
           xcodebuild -version
 
       - name: Bağımlılıklar ve iOS projesi
