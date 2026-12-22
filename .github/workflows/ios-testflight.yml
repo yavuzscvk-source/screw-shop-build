@@ -112,3 +112,26 @@ jobs:
       - name: Anahtarı sil
         if: always()
         run: rm -rf "$RUNNER_TEMP/keys"
+
+  # Yükleme bitince Apple paketi 10-30 dakika işler; build ancak o zaman TestFlight'ta görünür.
+  # Bu iş, build görünene kadar bekler ya da Apple'ın red nedenini yazar.
+  hazir:
+    needs: testflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Apple'ın işlemesini bekle
+        env:
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          P8: ${{ secrets.APPSTORE_P8 }}
+          PAKET: ${{ vars.BUNDLE_ID || 'com.yavuzscvk.screwshop' }}
+          DERLEME: ${{ github.run_number }}
+          BEKLE_DK: "70"
+        run: node .github/scripts/durum.mjs

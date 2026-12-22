@@ -38,7 +38,7 @@ for (;;) {
   if (bitti || Date.now() > son) {
     console.log('--- Yüklemeler (Apple\'a giden paketler)'); y.forEach(u => { console.log(`${u.surum} (${u.no})  ${u.durum}  ${u.tarih}`); for (const k of ['hata', 'uyari', 'bilgi']) u[k].forEach(e => console.log(`   ${k}: ${e.code || ''} ${e.description || JSON.stringify(e)}`)); });
     console.log('--- Derlemeler (TestFlight\'ta görünenler)'); d.forEach(b => console.log(`(${b.no})  ${b.durum}  ${b.tarih}  iç test: ${b.test?.internalBuildState}  dış test: ${b.test?.externalBuildState}`));
-    if (DERLEME && y.some(u => u.no === DERLEME && u.durum === 'FAILED')) process.exit(1);
+    if (DERLEME && !d.some(b => b.no === DERLEME && b.durum === 'VALID')) { console.log(`Build ${DERLEME} hazır değil`); process.exit(1); }
     break;
   }
   await new Promise(r => setTimeout(r, 30000));
