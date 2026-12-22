@@ -15,10 +15,18 @@ name: iOS TestFlight
 
 on:
   workflow_dispatch:
+    inputs:
+      makine:
+        description: Mac makinesi (biri doluysa diğerini seç)
+        type: choice
+        default: macos-26-intel
+        options:
+          - macos-26-intel
+          - macos-26
 
 jobs:
   testflight:
-    runs-on: macos-26
+    runs-on: ${{ inputs.makine }}
     timeout-minutes: 45
     permissions:
       contents: read
