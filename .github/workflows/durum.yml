@@ -1,0 +1,24 @@
+# App Store Connect'te derlemelerin durumunu gösterir (sadece okur, hiçbir şey değiştirmez).
+name: TestFlight durumu
+
+on:
+  workflow_dispatch:
+
+jobs:
+  durum:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Durumu oku
+        env:
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          P8: ${{ secrets.APPSTORE_P8 }}
+          PAKET: ${{ vars.BUNDLE_ID || 'com.yavuzscvk.screwshop' }}
+        run: node .github/scripts/durum.mjs
