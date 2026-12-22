@@ -1,0 +1,112 @@
+# Screw Shop -> TestFlight (açık derleme deposu)
+# Oyunun kodu bu depoda DEĞİL: gizli depo yavuzscvk-source/vida-atolyesi'den
+# derleme sırasında okunur, karıştırılarak (KARISTIR=1) uygulamaya gömülür.
+# Açık depo olduğu için GitHub'ın macOS makinesi ücretsiz.
+# Çalıştırma: Actions > "iOS TestFlight" > Run workflow (sadece depo sahibi çalıştırabilir).
+# Gerekli Secrets (Settings > Secrets and variables > Actions):
+#   VIDA_TOKEN           vida-atolyesi için salt-okuma (Contents: Read) fine-grained token
+#   APPSTORE_KEY_ID      App Store Connect API anahtarının Key ID'si
+#   APPSTORE_ISSUER_ID   Issuer ID
+#   APPSTORE_P8          .p8 dosyasının içeriği
+#   APPLE_TEAM_ID        Apple Developer Team ID (10 karakter)
+# İsteğe bağlı Variable: BUNDLE_ID
+
+name: iOS TestFlight
+
+on:
+  workflow_dispatch:
+
+jobs:
+  testflight:
+    runs-on: macos-15
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      BUNDLE_ID: ${{ vars.BUNDLE_ID }}
+      KARISTIR: "1"
+    steps:
+      - name: Oyun kodunu gizli depodan al
+        uses: actions/checkout@v4
+        with:
+          repository: yavuzscvk-source/vida-atolyesi
+          ref: main
+          token: ${{ secrets.VIDA_TOKEN }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Xcode sürümü
+        run: |
+          sudo xcode-select -s /Applications/Xcode_16.4.app || true
+          xcodebuild -version
+
+      - name: Bağımlılıklar ve iOS projesi
+        run: |
+          npm install --no-audit --no-fund --loglevel=error
+          if [ -n "$BUNDLE_ID" ]; then
+            node -e "const f='capacitor.config.json';const c=require('./'+f);c.appId=process.env.BUNDLE_ID;require('fs').writeFileSync(f,JSON.stringify(c,null,2))"
+          fi
+          npm run ios:hazirla
+
+      - name: Sürüm numarası
+        run: |
+          cd ios/App
+          sed -i '' "s/CURRENT_PROJECT_VERSION = [0-9]*;/CURRENT_PROJECT_VERSION = ${{ github.run_number }};/g" App.xcodeproj/project.pbxproj
+          grep -m1 CURRENT_PROJECT_VERSION App.xcodeproj/project.pbxproj
+
+      - name: API anahtarı
+        env:
+          APPSTORE_P8: ${{ secrets.APPSTORE_P8 }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s' "$APPSTORE_P8" > "$RUNNER_TEMP/keys/AuthKey.p8"
+
+      - name: Derle (archive)
+        env:
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          cd ios/App
+          xcodebuild archive \
+            -project App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey.p8" \
+            -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER_ID"
+
+      - name: TestFlight'a yükle
+        env:
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${TEAM_ID}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey.p8" \
+            -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER_ID"
+
+      - name: Anahtarı sil
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"
